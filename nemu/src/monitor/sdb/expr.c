@@ -22,22 +22,21 @@
 
 enum {
   TK_NOTYPE = 256, TK_EQ,
-
-  /* TODO: Add more token types */
-
+  TK_DEC,
 };
 
 static struct rule {
   const char *regex;
   int token_type;
 } rules[] = {
-
-  /* TODO: Add more rules.
-   * Pay attention to the precedence level of different rules.
-   */
-
   {" +", TK_NOTYPE},    // spaces
   {"\\+", '+'},         // plus
+  {"-", '-'},           // minus
+  {"\\*", '*'},         // multiply
+  {"/", '/'},           // divide
+  {"\\(", '('},         // left parenthesis
+  {"\\)", ')'},         // right parenthesis
+  {"[0-9]+", TK_DEC},   // decimal number
   {"==", TK_EQ},        // equal
 };
 
@@ -67,7 +66,7 @@ typedef struct token {
   char str[32];
 } Token;
 
-static Token tokens[32] __attribute__((used)) = {};
+static Token tokens[65536] __attribute__((used)) = {};
 static int nr_token __attribute__((used))  = 0;
 
 static bool make_token(char *e) {
@@ -89,14 +88,30 @@ static bool make_token(char *e) {
 
         position += substr_len;
 
-        /* TODO: Now a new token is recognized with rules[i]. Add codes
-         * to record the token in the array `tokens'. For certain types
-         * of tokens, some extra actions should be performed.
-         */
-
-        switch (rules[i].token_type) {
-          default: TODO();
+        if (rules[i].token_type == TK_NOTYPE) {
+          break;
         }
+
+        if (nr_token >= (int)ARRLEN(tokens)) {
+          printf("Too many tokens\n");
+          return false;
+        }
+
+        tokens[nr_token].type = rules[i].token_type;
+        switch (rules[i].token_type) {
+          case TK_DEC:
+            if (substr_len >= (int)sizeof(tokens[nr_token].str)) {
+              printf("Token too long: %.*s\n", substr_len, substr_start);
+              return false;
+            }
+            memcpy(tokens[nr_token].str, substr_start, substr_len);
+            tokens[nr_token].str[substr_len] = '\0';
+            break;
+          default:
+            tokens[nr_token].str[0] = '\0';
+            break;
+        }
+        nr_token ++;
 
         break;
       }
@@ -111,15 +126,13 @@ static bool make_token(char *e) {
   return true;
 }
 
-
 word_t expr(char *e, bool *success) {
   if (!make_token(e)) {
     *success = false;
     return 0;
   }
 
-  /* TODO: Insert codes to evaluate the expression. */
-  TODO();
-
-  return 0;
+  /* 第 3.1 步临时验证：先返回切出的 token 个数，第 3.2 步换成 eval() */
+  *success = true;
+  return nr_token;
 }
