@@ -24,6 +24,11 @@ const char *regs[] = {
 };
 
 void isa_reg_display() {
+  int nr_regs = ARRLEN(cpu.gpr);
+  for (int i = 0; i < nr_regs; i++) {
+    printf("%-4s " FMT_WORD "  %u\n", reg_name(i), gpr(i), gpr(i));
+  }
+  printf("%-4s " FMT_WORD "  %u\n", "pc", cpu.pc, cpu.pc);
 }
 
 word_t isa_reg_str2val(const char *s, bool *success) {
