@@ -18,6 +18,7 @@
 #include <readline/readline.h>
 #include <readline/history.h>
 #include "sdb.h"
+#include <errno.h>
 
 static int is_batch_mode = false;
 
@@ -48,10 +49,32 @@ static int cmd_c(char *args) {
 }
 
 static int cmd_q(char *args) {
-  if (nemu_state.state == NEMU_STOP) {
-    nemu_state.state = NEMU_QUIT;
-  }  
+  nemu_state.state = NEMU_QUIT;
   return -1;
+}
+
+static int cmd_si(char *args) {
+  char *arg = strtok(NULL, " ");
+  uint64_t n = 1;
+
+  if (arg != NULL) {
+    if (strtok(NULL, " ") != NULL) {
+      printf("Usage: si [N]\n");
+      return 0;
+    }
+
+    char *endptr = NULL;
+    errno = 0;
+    long val = strtol(arg, &endptr, 10);
+    if (errno != 0 || endptr == arg || *endptr != '\0' || val <= 0) {
+      printf("Invalid step count: '%s'\n", arg);
+      return 0;
+    }
+    n = (uint64_t)val;
+  }
+
+  cpu_exec(n);
+  return 0;
 }
 
 static int cmd_help(char *args);
@@ -64,9 +87,8 @@ static struct {
   { "help", "Display information about all supported commands", cmd_help },
   { "c", "Continue the execution of the program", cmd_c },
   { "q", "Exit NEMU", cmd_q },
-
+  { "si", "Single step execution of N instructions (default 1)", cmd_si },
   /* TODO: Add more commands */
-
 };
 
 #define NR_CMD ARRLEN(cmd_table)
