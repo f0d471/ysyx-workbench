@@ -19,6 +19,7 @@
 #include <readline/history.h>
 #include "sdb.h"
 #include <errno.h>
+#include <memory/vaddr.h>
 
 static int is_batch_mode = false;
 
@@ -92,6 +93,21 @@ static int cmd_info(char *args) {
   return 0;
 }
 
+static int cmd_x(char *args){
+  char *n_str = strtok(NULL, " ");
+  char *addr_str = strtok(NULL, " ");
+  long n = strtol(n_str, NULL, 10);
+  vaddr_t addr = (vaddr_t)strtoul(addr_str, NULL, 16); 
+
+  for (long i = 0; i < n; i++){
+    word_t data = vaddr_read(addr,4);
+    printf(FMT_WORD": " FMT_WORD "\n", addr, data);
+    addr += 4;
+  }
+  
+  return 0;
+}
+
 static int cmd_help(char *args);
 
 static struct {
@@ -104,6 +120,7 @@ static struct {
   { "q", "Exit NEMU", cmd_q },
   { "si", "Single step execution of N instructions (default 1)", cmd_si },
   { "info", "Print register status (info r)", cmd_info },
+  { "x", "Examine memory: x N EXPR", cmd_x },
   /* TODO: Add more commands */
 };
 
