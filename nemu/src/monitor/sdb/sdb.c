@@ -20,6 +20,7 @@
 #include "sdb.h"
 #include <errno.h>
 #include <memory/vaddr.h>
+#include <memory/paddr.h>
 
 static int is_batch_mode = false;
 
@@ -93,18 +94,41 @@ static int cmd_info(char *args) {
   return 0;
 }
 
-static int cmd_x(char *args){
+static int cmd_x(char *args) {
   char *n_str = strtok(NULL, " ");
   char *addr_str = strtok(NULL, " ");
-  long n = strtol(n_str, NULL, 10);
-  vaddr_t addr = (vaddr_t)strtoul(addr_str, NULL, 16); 
+  if (n_str == NULL || addr_str == NULL || strtok(NULL, " ") != NULL) {
+    printf("Usage: x N EXPR\n");
+    return 0;
+  }
 
-  for (long i = 0; i < n; i++){
-    word_t data = vaddr_read(addr,4);
-    printf(FMT_WORD": " FMT_WORD "\n", addr, data);
+  char *endptr = NULL;
+  errno = 0;
+  long n = strtol(n_str, &endptr, 10);
+  if (errno != 0 || endptr == n_str || *endptr != '\0' || n <= 0) {
+    printf("Invalid count: '%s'\n", n_str);
+    return 0;
+  }
+
+  errno = 0;
+  unsigned long parsed_addr = strtoul(addr_str, &endptr, 16);
+  if (errno != 0 || endptr == addr_str || *endptr != '\0' ||
+      addr_str[0] == '-' || parsed_addr > UINT32_MAX) {
+    printf("Invalid address: '%s'\n", addr_str);
+    return 0;
+  }
+
+  vaddr_t addr = (vaddr_t)parsed_addr;
+  for (long i = 0; i < n; i++) {
+    if (!in_pmem(addr) || !in_pmem(addr + 3)) {
+      printf("Address " FMT_WORD " is out of physical memory bounds\n", addr);
+      return 0;
+    }
+    word_t data = vaddr_read(addr, 4);
+    printf(FMT_WORD ": " FMT_WORD "\n", addr, data);
     addr += 4;
   }
-  
+
   return 0;
 }
 
