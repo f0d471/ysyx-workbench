@@ -126,13 +126,70 @@ static bool make_token(char *e) {
   return true;
 }
 
+static word_t eval(int p, int q, bool *success) {
+  if (p > q) {
+    *success = false;
+    return 0;
+  } else if (p == q) {
+    if (tokens[p].type != TK_DEC) {
+      *success = false;
+      return 0;
+    }
+    return (word_t)strtoul(tokens[p].str, NULL, 10);
+  }
+
+  /* 第 3.2 步最小版：先从左往右找第一个四则运算符，第 3.3/3.4 步再升级括号和优先级 */
+  int op = -1;
+  for (int i = p; i <= q; i ++) {
+    int t = tokens[i].type;
+    if (t == '+' || t == '-' || t == '*' || t == '/') {
+      op = i;
+      break;
+    }
+  }
+
+  if (op == -1) {
+    *success = false;
+    return 0;
+  }
+
+  word_t val1 = eval(p, op - 1, success);
+  if (!(*success)) {
+    return 0;
+  }
+  word_t val2 = eval(op + 1, q, success);
+  if (!(*success)) {
+    return 0;
+  }
+
+  switch (tokens[op].type) {
+    case '+': return val1 + val2;
+    case '-': return val1 - val2;
+    case '*': return val1 * val2;
+    case '/':
+      if (val2 == 0) {
+        printf("Division by zero\n");
+        *success = false;
+        return 0;
+      }
+      return val1 / val2;
+    default:
+      *success = false;
+      return 0;
+  }
+}
+
 word_t expr(char *e, bool *success) {
   if (!make_token(e)) {
     *success = false;
     return 0;
   }
 
-  /* 第 3.1 步临时验证：先返回切出的 token 个数，第 3.2 步换成 eval() */
+  if (nr_token == 0) {
+    *success = false;
+    return 0;
+  }
+
   *success = true;
-  return nr_token;
+  return eval(0, nr_token - 1, success);
 }
