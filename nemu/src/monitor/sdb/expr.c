@@ -83,8 +83,8 @@ static bool make_token(char *e) {
         char *substr_start = e + position;
         int substr_len = pmatch.rm_eo;
 
-        Log("match rules[%d] = \"%s\" at position %d with len %d: %.*s",
-            i, rules[i].regex, position, substr_len, substr_len, substr_start);
+        // Log("match rules[%d] = \"%s\" at position %d with len %d: %.*s",
+        //     i, rules[i].regex, position, substr_len, substr_len, substr_start);
 
         position += substr_len;
 
@@ -126,6 +126,30 @@ static bool make_token(char *e) {
   return true;
 }
 
+static bool check_parentheses(int p, int q) {
+  if (tokens[p].type != '(' || tokens[q].type != ')') {
+    return false;
+  }
+
+  int depth = 0;
+  for (int i = p; i <= q; i ++) {
+    if (tokens[i].type == '(') {
+      depth ++;
+    } else if (tokens[i].type == ')') {
+      depth --;
+    }
+
+    if (depth < 0) {
+      return false;
+    }
+    if (depth == 0 && i < q) {
+      return false;
+    }
+  }
+
+  return depth == 0;
+}
+
 static word_t eval(int p, int q, bool *success) {
   if (p > q) {
     *success = false;
@@ -136,19 +160,36 @@ static word_t eval(int p, int q, bool *success) {
       return 0;
     }
     return (word_t)strtoul(tokens[p].str, NULL, 10);
+  } else if (check_parentheses(p, q)) {
+    return eval(p + 1, q - 1, success);
   }
 
-  /* 第 3.2 步最小版：先从左往右找第一个四则运算符，第 3.3/3.4 步再升级括号和优先级 */
+  /* 第 3.3 步：只选括号外(depth == 0)的运算符；第 3.4 步升级优先级与左结合 */
   int op = -1;
+  int depth = 0;
   for (int i = p; i <= q; i ++) {
     int t = tokens[i].type;
-    if (t == '+' || t == '-' || t == '*' || t == '/') {
+    if (t == '(') {
+      depth ++;
+      continue;
+    }
+    if (t == ')') {
+      depth --;
+      if (depth < 0) {
+        *success = false;
+        return 0;
+      }
+      continue;
+    }
+    if (depth > 0) {
+      continue;
+    }
+    if (op == -1 && (t == '+' || t == '-' || t == '*' || t == '/')) {
       op = i;
-      break;
     }
   }
 
-  if (op == -1) {
+  if (depth != 0 || op == -1) {
     *success = false;
     return 0;
   }
