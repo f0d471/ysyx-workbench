@@ -19,6 +19,7 @@
  * Type 'man regex' for more information about POSIX regex functions.
  */
 #include <regex.h>
+#include <errno.h>
 
 enum {
   TK_NOTYPE = 256, TK_EQ,
@@ -150,23 +151,24 @@ static bool check_parentheses(int p, int q) {
   return depth == 0;
 }
 
-static word_t eval(int p, int q, bool *success) {
-  if (p > q) {
-    *success = false;
-    return 0;
-  } else if (p == q) {
-    if (tokens[p].type != TK_DEC) {
-      *success = false;
+static int op_precedence(int type) {
+  switch (type) {
+    case '+':
+    case '-':
+      return 1;
+    case '*':
+    case '/':
+      return 2;
+    default:
       return 0;
-    }
-    return (word_t)strtoul(tokens[p].str, NULL, 10);
-  } else if (check_parentheses(p, q)) {
-    return eval(p + 1, q - 1, success);
   }
+}
 
-  /* 第 3.3 步：只选括号外(depth == 0)的运算符；第 3.4 步升级优先级与左结合 */
+static int find_dominant_op(int p, int q, bool *success) {
   int op = -1;
+  int min_prec = 100;
   int depth = 0;
+
   for (int i = p; i <= q; i ++) {
     int t = tokens[i].type;
     if (t == '(') {
@@ -177,20 +179,52 @@ static word_t eval(int p, int q, bool *success) {
       depth --;
       if (depth < 0) {
         *success = false;
-        return 0;
+        return -1;
       }
       continue;
     }
     if (depth > 0) {
       continue;
     }
-    if (op == -1 && (t == '+' || t == '-' || t == '*' || t == '/')) {
+
+    int prec = op_precedence(t);
+    if (prec > 0 && prec <= min_prec) {
+      min_prec = prec;
       op = i;
     }
   }
 
   if (depth != 0 || op == -1) {
     *success = false;
+    return -1;
+  }
+
+  return op;
+}
+
+static word_t eval(int p, int q, bool *success) {
+  if (p > q) {
+    *success = false;
+    return 0;
+  } else if (p == q) {
+    if (tokens[p].type != TK_DEC) {
+      *success = false;
+      return 0;
+    }
+    errno = 0;
+    unsigned long val = strtoul(tokens[p].str, NULL, 10);
+    if (errno != 0 || val > UINT32_MAX) {
+      printf("Number out of range: %s\n", tokens[p].str);
+      *success = false;
+      return 0;
+    }
+    return (word_t)val;
+  } else if (check_parentheses(p, q)) {
+    return eval(p + 1, q - 1, success);
+  }
+
+  int op = find_dominant_op(p, q, success);
+  if (!(*success)) {
     return 0;
   }
 
