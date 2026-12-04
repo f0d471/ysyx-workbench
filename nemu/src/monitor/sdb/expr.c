@@ -14,7 +14,6 @@
 ***************************************************************************************/
 
 #include <isa.h>
-
 /* We use the POSIX regex functions to process regular expressions.
  * Type 'man regex' for more information about POSIX regex functions.
  */
@@ -22,23 +21,32 @@
 #include <errno.h>
 
 enum {
-  TK_NOTYPE = 256, TK_EQ,
+  TK_NOTYPE = 256,
+  TK_EQ,
+  TK_NEQ,
+  TK_AND,
   TK_DEC,
+  TK_HEX,
+  TK_REG,
 };
 
 static struct rule {
   const char *regex;
   int token_type;
 } rules[] = {
-  {" +", TK_NOTYPE},    // spaces
-  {"\\+", '+'},         // plus
-  {"-", '-'},           // minus
-  {"\\*", '*'},         // multiply
-  {"/", '/'},           // divide
-  {"\\(", '('},         // left parenthesis
-  {"\\)", ')'},         // right parenthesis
-  {"[0-9]+", TK_DEC},   // decimal number
-  {"==", TK_EQ},        // equal
+  {" +", TK_NOTYPE},             // spaces
+  {"\\+", '+'},                  // plus
+  {"-", '-'},                    // minus
+  {"\\*", '*'},                  // multiply
+  {"/", '/'},                    // divide
+  {"\\(", '('},                  // left parenthesis
+  {"\\)", ')'},                  // right parenthesis
+  {"==", TK_EQ},                 // equal
+  {"!=", TK_NEQ},                // not equal
+  {"&&", TK_AND},                // logical and
+  {"0[xX][0-9a-fA-F]+", TK_HEX}, // hexadecimal number (must be before TK_DEC!)
+  {"[0-9]+", TK_DEC},            // decimal number
+  {"\\$[a-zA-Z0-9$]+", TK_REG},  // register name
 };
 
 #define NR_REGEX ARRLEN(rules)
@@ -100,6 +108,8 @@ static bool make_token(char *e) {
 
         tokens[nr_token].type = rules[i].token_type;
         switch (rules[i].token_type) {
+          case TK_HEX:
+          case TK_REG:
           case TK_DEC:
             if (substr_len >= (int)sizeof(tokens[nr_token].str)) {
               printf("Token too long: %.*s\n", substr_len, substr_start);
@@ -153,12 +163,17 @@ static bool check_parentheses(int p, int q) {
 
 static int op_precedence(int type) {
   switch (type) {
+    case TK_AND:
+      return 1;
+    case TK_EQ:
+    case TK_NEQ:
+      return 2;
     case '+':
     case '-':
-      return 1;
+      return 3;
     case '*':
     case '/':
-      return 2;
+      return 4;
     default:
       return 0;
   }
@@ -207,18 +222,22 @@ static word_t eval(int p, int q, bool *success) {
     *success = false;
     return 0;
   } else if (p == q) {
-    if (tokens[p].type != TK_DEC) {
+    if (tokens[p].type == TK_DEC || tokens[p].type == TK_HEX) {
+      int base = (tokens[p].type == TK_HEX) ? 16 : 10;
+      errno = 0;
+      unsigned long val = strtoul(tokens[p].str, NULL, base);
+      if (errno != 0 || val > UINT32_MAX) {
+        printf("Number out of range: %s\n", tokens[p].str);
+        *success = false;
+        return 0;
+      }
+      return (word_t)val;
+    } else if (tokens[p].type == TK_REG) {
+      return isa_reg_str2val(tokens[p].str + 1, success);
+    } else {
       *success = false;
       return 0;
     }
-    errno = 0;
-    unsigned long val = strtoul(tokens[p].str, NULL, 10);
-    if (errno != 0 || val > UINT32_MAX) {
-      printf("Number out of range: %s\n", tokens[p].str);
-      *success = false;
-      return 0;
-    }
-    return (word_t)val;
   } else if (check_parentheses(p, q)) {
     return eval(p + 1, q - 1, success);
   }
@@ -226,6 +245,21 @@ static word_t eval(int p, int q, bool *success) {
   int op = find_dominant_op(p, q, success);
   if (!(*success)) {
     return 0;
+  }
+
+  if (tokens[op].type == TK_AND) {
+    word_t val1 = eval(p, op - 1, success);
+    if (!(*success)) {
+      return 0;
+    }
+    if (val1 == 0) {
+      return 0;
+    }
+    word_t val2 = eval(op + 1, q, success);
+    if (!(*success)) {
+      return 0;
+    }
+    return val2 != 0;
   }
 
   word_t val1 = eval(p, op - 1, success);
@@ -248,6 +282,8 @@ static word_t eval(int p, int q, bool *success) {
         return 0;
       }
       return val1 / val2;
+    case TK_EQ:  return val1 == val2;
+    case TK_NEQ: return val1 != val2;
     default:
       *success = false;
       return 0;
