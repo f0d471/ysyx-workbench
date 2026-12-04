@@ -28,6 +28,7 @@ enum {
   TK_DEC,
   TK_HEX,
   TK_REG,
+  TK_NEG,
 };
 
 static struct rule {
@@ -174,6 +175,8 @@ static int op_precedence(int type) {
     case '*':
     case '/':
       return 4;
+    case TK_NEG:
+      return 5;
     default:
       return 0;
   }
@@ -203,7 +206,12 @@ static int find_dominant_op(int p, int q, bool *success) {
     }
 
     int prec = op_precedence(t);
-    if (prec > 0 && prec <= min_prec) {
+    if (t == TK_NEG) {
+      if (prec < min_prec) {
+        min_prec = prec;
+        op = i;
+      }
+    } else if (prec > 0 && prec <= min_prec) {
       min_prec = prec;
       op = i;
     }
@@ -245,6 +253,18 @@ static word_t eval(int p, int q, bool *success) {
   int op = find_dominant_op(p, q, success);
   if (!(*success)) {
     return 0;
+  }
+
+  if (tokens[op].type == TK_NEG) {
+    if (op != p) {
+      *success = false;
+      return 0;
+    }
+    word_t val = eval(op + 1, q, success);
+    if (!(*success)) {
+      return 0;
+    }
+    return -val;
   }
 
   if (tokens[op].type == TK_AND) {
@@ -290,6 +310,10 @@ static word_t eval(int p, int q, bool *success) {
   }
 }
 
+static bool is_value_token(int type) {
+  return type == TK_DEC || type == TK_HEX || type == TK_REG || type == ')';
+}
+
 word_t expr(char *e, bool *success) {
   if (!make_token(e)) {
     *success = false;
@@ -299,6 +323,12 @@ word_t expr(char *e, bool *success) {
   if (nr_token == 0) {
     *success = false;
     return 0;
+  }
+
+  for (int i = 0; i < nr_token; i ++) {
+    if (tokens[i].type == '-' && (i == 0 || !is_value_token(tokens[i - 1].type))) {
+      tokens[i].type = TK_NEG;
+    }
   }
 
   *success = true;
