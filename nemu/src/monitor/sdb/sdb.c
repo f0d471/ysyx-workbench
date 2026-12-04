@@ -96,8 +96,8 @@ static int cmd_info(char *args) {
 
 static int cmd_x(char *args) {
   char *n_str = strtok(NULL, " ");
-  char *addr_str = strtok(NULL, " ");
-  if (n_str == NULL || addr_str == NULL || strtok(NULL, " ") != NULL) {
+  char *expr_str = strtok(NULL, "");
+  if (n_str == NULL || expr_str == NULL) {
     printf("Usage: x N EXPR\n");
     return 0;
   }
@@ -110,15 +110,13 @@ static int cmd_x(char *args) {
     return 0;
   }
 
-  errno = 0;
-  unsigned long parsed_addr = strtoul(addr_str, &endptr, 16);
-  if (errno != 0 || endptr == addr_str || *endptr != '\0' ||
-      addr_str[0] == '-' || parsed_addr > UINT32_MAX) {
-    printf("Invalid address: '%s'\n", addr_str);
+  bool success = false;
+  vaddr_t addr = expr(expr_str, &success);
+  if (!success) {
+    printf("Invalid expression: '%s'\n", expr_str);
     return 0;
   }
 
-  vaddr_t addr = (vaddr_t)parsed_addr;
   for (long i = 0; i < n; i++) {
     if (!in_pmem(addr) || !in_pmem(addr + 3)) {
       printf("Address " FMT_WORD " is out of physical memory bounds\n", addr);

@@ -19,6 +19,8 @@
  */
 #include <regex.h>
 #include <errno.h>
+#include <memory/vaddr.h>
+#include <memory/paddr.h>
 
 enum {
   TK_NOTYPE = 256,
@@ -29,6 +31,7 @@ enum {
   TK_HEX,
   TK_REG,
   TK_NEG,
+  TK_DEREF,
 };
 
 static struct rule {
@@ -57,6 +60,7 @@ static regex_t re[NR_REGEX] = {};
 /* Rules are used for many times.
  * Therefore we compile them only once before any usage.
  */
+
 void init_regex() {
   int i;
   char error_msg[128];
@@ -176,6 +180,7 @@ static int op_precedence(int type) {
     case '/':
       return 4;
     case TK_NEG:
+    case TK_DEREF:
       return 5;
     default:
       return 0;
@@ -206,7 +211,7 @@ static int find_dominant_op(int p, int q, bool *success) {
     }
 
     int prec = op_precedence(t);
-    if (t == TK_NEG) {
+    if (t == TK_NEG || t == TK_DEREF) {
       if (prec < min_prec) {
         min_prec = prec;
         op = i;
@@ -265,6 +270,23 @@ static word_t eval(int p, int q, bool *success) {
       return 0;
     }
     return -val;
+  }
+
+  if (tokens[op].type == TK_DEREF) {
+    if (op != p) {
+      *success = false;
+      return 0;
+    }
+    word_t val = eval(op + 1, q, success);
+    if (!(*success)) {
+      return 0;
+    }
+    if (!in_pmem(val) || !in_pmem(val + 3)) {
+      printf("Address " FMT_WORD " is out of physical memory bounds\n", val);
+      *success = false;
+      return 0;
+    }
+    return vaddr_read(val, 4);
   }
 
   if (tokens[op].type == TK_AND) {
@@ -328,6 +350,8 @@ word_t expr(char *e, bool *success) {
   for (int i = 0; i < nr_token; i ++) {
     if (tokens[i].type == '-' && (i == 0 || !is_value_token(tokens[i - 1].type))) {
       tokens[i].type = TK_NEG;
+    } else if (tokens[i].type == '*' && (i == 0 || !is_value_token(tokens[i - 1].type))) {
+      tokens[i].type = TK_DEREF;
     }
   }
 
