@@ -82,14 +82,16 @@ static int cmd_si(char *args) {
 static int cmd_info(char *args) {
   char *arg = strtok(NULL, " ");
   if (arg == NULL || strtok(NULL, " ") != NULL) {
-    printf("Usage: info r\n");
+    printf("Usage: info r | info w\n");
     return 0;
   }
 
   if (strcmp(arg, "r") == 0) {
     isa_reg_display();
+  } else if (strcmp(arg, "w") == 0) {
+    wp_display();
   } else {
-    printf("Unknown subcommand '%s'. Usage: info r\n", arg);
+    printf("Unknown subcommand '%s'. Usage: info r | info w\n", arg);
   }
   return 0;
 }
@@ -147,6 +149,30 @@ static int cmd_p(char *args) {
   return 0;
 }
 
+static int cmd_w(char *args) {
+  wp_create(args);
+  return 0;
+}
+
+static int cmd_d(char *args) {
+  char *arg = strtok(NULL, " ");
+  if (arg == NULL || strtok(NULL, " ") != NULL) {
+    printf("Usage: d N\n");
+    return 0;
+  }
+
+  char *endptr = NULL;
+  errno = 0;
+  long no = strtol(arg, &endptr, 10);
+  if (errno != 0 || endptr == arg || *endptr != '\0' || no < 0 || no > INT32_MAX) {
+    printf("Invalid watchpoint number: '%s'\n", arg);
+    return 0;
+  }
+
+  wp_delete((int)no);
+  return 0;
+}
+
 static int cmd_help(char *args);
 
 static struct {
@@ -158,10 +184,11 @@ static struct {
   { "c", "Continue the execution of the program", cmd_c },
   { "q", "Exit NEMU", cmd_q },
   { "si", "Single step execution of N instructions (default 1)", cmd_si },
-  { "info", "Print register status (info r)", cmd_info },
+  { "info", "Print program status: info r (registers) | info w (watchpoints)", cmd_info },
   { "x", "Examine memory: x N EXPR", cmd_x },
   { "p", "Evaluate expression: p EXPR", cmd_p },
-  /* TODO: Add more commands */
+  { "w", "Set watchpoint: w EXPR", cmd_w },
+  { "d", "Delete watchpoint: d N", cmd_d },
 };
 
 #define NR_CMD ARRLEN(cmd_table)
