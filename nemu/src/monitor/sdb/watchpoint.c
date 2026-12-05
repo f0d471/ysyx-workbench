@@ -21,8 +21,8 @@ typedef struct watchpoint {
   int NO;
   struct watchpoint *next;
 
-  /* TODO: Add more members if necessary */
-
+  char expr[256];
+  word_t val;
 } WP;
 
 static WP wp_pool[NR_WP] = {};
@@ -39,5 +39,113 @@ void init_wp_pool() {
   free_ = wp_pool;
 }
 
-/* TODO: Implement the functionality of watchpoint */
+static WP *new_wp() {
+  if (free_ == NULL) {
+    printf("No free watchpoints available (max %d)\n", NR_WP);
+    return NULL;
+  }
 
+  WP *wp = free_;
+  free_ = free_->next;
+
+  wp->next = head;
+  head = wp;
+
+  return wp;
+}
+
+static void free_wp(WP *wp) {
+  if (wp == NULL) {
+    return;
+  }
+
+  if (head == wp) {
+    head = wp->next;
+  }else {
+    WP *prev = head;
+    while (prev != NULL && prev->next != wp) {
+      prev = prev->next;
+    }
+    if (prev == NULL) {
+      return;
+    }
+    prev->next = wp->next;
+  }
+
+  wp->next = free_;
+  free_ = wp;
+}
+
+void wp_create(char *e) {
+  if (e == NULL || e[0] == '\0') {
+    printf("Usage: w EXPR\n");
+    return;
+  }
+
+  if (strlen(e) >= sizeof(wp_pool[0].expr)) {
+    printf("Expression too long (max %zu chars)\n", sizeof(wp_pool[0].expr) - 1);
+    return;
+  }
+
+  bool success = false;
+  word_t val = expr(e, &success);
+  if (!success) {
+    printf("Invalid expression: '%s'\n", e);
+    return;
+  }
+
+  WP *wp = new_wp();
+  if (wp == NULL) {
+    return;
+  }
+
+  strcpy(wp->expr, e);
+  wp->val = val;
+  printf("Watchpoint %d: %s = %u (" FMT_WORD ")\n", wp->NO, wp->expr, wp->val, wp->val);
+}
+
+void wp_delete(int no) {
+  for (WP *p = head; p != NULL; p = p->next) {
+    if (p->NO == no) {
+      free_wp(p);
+      printf("Deleted watchpoint %d\n", no);
+      return;
+    }
+  }
+
+  printf("Watchpoint %d not found\n", no);
+}
+
+void wp_display(void) {
+  if (head == NULL) {
+    printf("No watchpoints.\n");
+    return;
+  }
+
+  printf("%-4s %-12s %-12s %s\n", "NO", "Value(Dec)", "Value(Hex)", "Expr");
+  for (WP *p = head; p != NULL; p = p->next) {
+    printf("%-4d %-12u " FMT_WORD "   %s\n", p->NO, p->val, p->val, p->expr);
+  }
+}
+
+bool wp_check(void) {
+  bool triggered = false;
+  for (WP *p = head; p != NULL; p = p->next) {
+    bool success = false;
+    word_t new_val = expr(p->expr, &success);
+    if (!success) {
+      printf("Watchpoint %d (%s) evaluation failed\n", p->NO, p->expr);
+      continue;
+    }
+
+    if (new_val != p->val) {
+      printf("Watchpoint %d: %s\n", p->NO, p->expr);
+      printf("Old value = %u (" FMT_WORD ")\n", p->val, p->val);
+      printf("New value = %u (" FMT_WORD ")\n", new_val, new_val);
+      p->val = new_val;
+      triggered = true;
+    }
+  }
+
+  return triggered;
+}
