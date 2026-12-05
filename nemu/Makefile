@@ -62,3 +62,10 @@ else
 # Include rules to build NEMU
 include $(NEMU_HOME)/scripts/native.mk
 endif
+
+.PHONY: count
+count:
+	@echo "Total lines (src + include):"
+	@find src include -name "*.c" -o -name "*.h" | xargs cat | wc -l
+	@echo "Non-empty lines (src + include):"
+	@find src include -name "*.c" -o -name "*.h" | xargs cat | grep -v '^[[:space:]]*$$' | wc -l
