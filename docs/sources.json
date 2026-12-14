@@ -42,6 +42,12 @@
       "url": "https://github.com/verilator/verilator.git",
       "ref": "stable",
       "commit": "983a06a16f2aea1cf4bda3a45099c8bad24d112c"
+    },
+    {
+      "name": "am-kernels",
+      "url": "https://github.com/NJU-ProjectN/am-kernels.git",
+      "ref": "ics2026",
+      "commit": "9c433f7cf4b4e05d09543bf7e269b23502d1b2b6"
     }
   ]
 }

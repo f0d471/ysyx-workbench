@@ -20,3 +20,4 @@
 !/tools/*.sh
 !/tools/*.py
 !/tools/README.md
+/am-kernels

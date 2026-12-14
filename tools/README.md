@@ -28,3 +28,26 @@
 ```
 
 普通运行不加 -Gui 时使用 SDL dummy 驱动；这个图形检查显式启用 WSLg X11 和软件渲染。
+
+## cpu-images.sh
+
+在 Workspace 根运行 `& .\Tools\wsl-sandbox\sandbox.ps1 -Action Shell -Project ysyx`。进入 /workspace/ysyx-workbench 后使用以下命令。
+
+```bash
+bash tools/cpu-images.sh             # dummy add wrong
+bash tools/cpu-images.sh dummy       # 单项构建
+bash tools/cpu-images.sh --all       # 本版共 36 项
+cd "$NEMU_HOME"
+build/riscv32-nemu-interpreter -b ../am-kernels/tests/cpu-tests/build/dummy-riscv32-nemu.bin
+```
+
+最后两行单独运行已有 NEMU。Capstone 从当前目录相对加载，须先进入 nemu。D3 起点预期在 PC 0x80000000 报非法指令，退出码 1。镜像构建和客户执行分开判定。
+
+am-kernels 按 init.sh 的 ics2026 分支独立保留 Git，版本见 [sources.json](../docs/sources.json)。新检出主仓后在工作台根目录恢复依赖，已有目录不要重复克隆。
+
+```bash
+git clone --branch ics2026 https://github.com/NJU-ProjectN/am-kernels.git am-kernels
+git -C am-kernels checkout --detach 9c433f7cf4b4e05d09543bf7e269b23502d1b2b6
+```
+
+脚本沿用 cpu-tests 的 NAME、SRCS 和 AM Makefile，逐个调用 image，保留子 make 失败码。产物位于 am-kernels/tests/cpu-tests/build/，分别为 .elf、.bin 和 .txt。默认 Linux 交叉编译器在此环境缺少 gnu/stubs-ilp32.h，单加 -ffreestanding 仍会在 klib 的 limits.h 失败。这里仅对镜像构建使用 riscv64-unknown-elf-gcc 14.2.0 与 -ffreestanding，保持 AM 的 rv32im_zicsr 和 ilp32 配置。切换工具链后需重建 AM 和 klib 归档，避免复用旧对象。
