@@ -230,7 +230,8 @@ static int find_dominant_op(int p, int q, bool *success) {
   return op;
 }
 
-static word_t eval(int p, int q, bool *success) {
+// A skipped operand still needs well-formed syntax and known register names.
+static word_t eval(int p, int q, bool *success, bool execute) {
   if (p > q) {
     *success = false;
     return 0;
@@ -252,7 +253,7 @@ static word_t eval(int p, int q, bool *success) {
       return 0;
     }
   } else if (check_parentheses(p, q)) {
-    return eval(p + 1, q - 1, success);
+    return eval(p + 1, q - 1, success, execute);
   }
 
   int op = find_dominant_op(p, q, success);
@@ -265,11 +266,11 @@ static word_t eval(int p, int q, bool *success) {
       *success = false;
       return 0;
     }
-    word_t val = eval(op + 1, q, success);
+    word_t val = eval(op + 1, q, success, execute);
     if (!(*success)) {
       return 0;
     }
-    return -val;
+    return execute ? -val : 0;
   }
 
   if (tokens[op].type == TK_DEREF) {
@@ -277,8 +278,11 @@ static word_t eval(int p, int q, bool *success) {
       *success = false;
       return 0;
     }
-    word_t val = eval(op + 1, q, success);
+    word_t val = eval(op + 1, q, success, execute);
     if (!(*success)) {
+      return 0;
+    }
+    if (!execute) {
       return 0;
     }
     if (!in_pmem(val) || !in_pmem(val + 3)) {
@@ -290,26 +294,28 @@ static word_t eval(int p, int q, bool *success) {
   }
 
   if (tokens[op].type == TK_AND) {
-    word_t val1 = eval(p, op - 1, success);
+    word_t val1 = eval(p, op - 1, success, execute);
     if (!(*success)) {
       return 0;
     }
-    if (val1 == 0) {
-      return 0;
-    }
-    word_t val2 = eval(op + 1, q, success);
+    bool evaluate_rhs = execute && val1 != 0;
+    word_t val2 = eval(op + 1, q, success, evaluate_rhs);
     if (!(*success)) {
       return 0;
     }
-    return val2 != 0;
+    return evaluate_rhs && val2 != 0;
   }
 
-  word_t val1 = eval(p, op - 1, success);
+  word_t val1 = eval(p, op - 1, success, execute);
   if (!(*success)) {
     return 0;
   }
-  word_t val2 = eval(op + 1, q, success);
+  word_t val2 = eval(op + 1, q, success, execute);
   if (!(*success)) {
+    return 0;
+  }
+
+  if (!execute) {
     return 0;
   }
 
@@ -356,5 +362,5 @@ word_t expr(char *e, bool *success) {
   }
 
   *success = true;
-  return eval(0, nr_token - 1, success);
+  return eval(0, nr_token - 1, success, true);
 }
