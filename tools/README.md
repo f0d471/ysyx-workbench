@@ -50,4 +50,23 @@ git clone --branch ics2026 https://github.com/NJU-ProjectN/am-kernels.git am-ker
 git -C am-kernels checkout --detach 9c433f7cf4b4e05d09543bf7e269b23502d1b2b6
 ```
 
-脚本沿用 cpu-tests 的 NAME、SRCS 和 AM Makefile，逐个调用 image，保留子 make 失败码。产物位于 am-kernels/tests/cpu-tests/build/，分别为 .elf、.bin 和 .txt。默认 Linux 交叉编译器在此环境缺少 gnu/stubs-ilp32.h，单加 -ffreestanding 仍会在 klib 的 limits.h 失败。这里仅对镜像构建使用 riscv64-unknown-elf-gcc 14.2.0 与 -ffreestanding，保持 AM 的 rv32im_zicsr 和 ilp32 配置。切换工具链后需重建 AM 和 klib 归档，避免复用旧对象。
+脚本沿用 cpu-tests 的 NAME、SRCS 和 AM Makefile，逐个调用 image，保留子 make 失败码。产物位于 am-kernels/tests/cpu-tests/build/，分别为 .elf、.bin 和 .txt。默认 Linux 交叉编译器在此环境缺少 gnu/stubs-ilp32.h，单加 -ffreestanding 仍会在 klib 的 limits.h 失败。D5 起 AM 默认使用 riscv64-unknown-elf-gcc 14.2.0 与 -ffreestanding，保持 AM 的 rv32im_zicsr 和 ilp32 配置。切换工具链后需重建 AM 和 klib 归档，避免复用旧对象。
+
+## D5 正式回归
+
+am-kernels 是独立仓。新检出时在上面的 9c433f7 基线上执行一次
+`git -C am-kernels am ../tools/am-kernels-d5.patch`，恢复 memtest 和汇总修正。
+已有本地提交 a8612c9 的目录跳过此步，不能重复应用。用 `git -C am-kernels diff 9c433f7 --stat` 检查两个文件。
+
+在 ysyx 沙箱内从工作台根目录运行，使用已配置的 riscv32 NEMU、Capstone 及空构建目录。
+
+```bash
+make -C nemu
+bash tools/check-klib.sh
+bash tools/cpu-images.sh --all
+python3 tools/d5.py
+```
+
+宿主夹具对 libc 和自写对象执行相同的字节检查。CPU 验收先固定源清单，用 objcopy 重建 ELF 对应的裸镜像，逐字节相等后运行。检查的是 image 阶段产物，若已经执行 insert-arg 请重新生成镜像。wrong 在本配置必须以 1 退出且在 0x80000030 报 BAD。布局变动先查反汇编再调整判据。普通 make run 的记分牌无法证明 wrong 的失败原因。
+
+追踪前后检查分支与 HEAD。若中途失败先停止所有并行构建，保存 git status、reflog、暂存和未暂存差异以及未跟踪文件，查明原开发分支后再恢复。不要在 tracer-ysyx 上继续构建或提交。

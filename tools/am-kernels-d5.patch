@@ -1,0 +1,107 @@
+From a8612c91f99b2d047d4adecf75ecce7a6e02d961 Mon Sep 17 00:00:00 2001
+From: f0d471 <1429781970@qq.com>
+Date: Wed, 23 Dec 2026 00:06:30 +0800
+Subject: [PATCH] test(cpu): propagate ordinary failures and cover klib memory
+ and formatting edges
+
+---
+ tests/cpu-tests/Makefile        |  2 +-
+ tests/cpu-tests/tests/memtest.c | 76 +++++++++++++++++++++++++++++++++
+ 2 files changed, 77 insertions(+), 1 deletion(-)
+ create mode 100644 tests/cpu-tests/tests/memtest.c
+
+diff --git a/tests/cpu-tests/Makefile b/tests/cpu-tests/Makefile
+index add58c7..c7cef78 100644
+--- a/tests/cpu-tests/Makefile
++++ b/tests/cpu-tests/Makefile
+@@ -25,7 +25,7 @@ Makefile.%: tests/%.c latest
+ 
+ run: all
+ 	@cat $(RESULT)
+-	@grep -q "FAIL" $(RESULT) | grep -v "wrong\]"; FAIL=$$?; rm $(RESULT); test $$FAIL -ne 0
++	@grep "FAIL" $(RESULT) | grep -v "wrong\]"; FAIL=$$?; rm $(RESULT); test $$FAIL -ne 0
+ 
+ gdb: all
+ 
+diff --git a/tests/cpu-tests/tests/memtest.c b/tests/cpu-tests/tests/memtest.c
+new file mode 100644
+index 0000000..4f99cf3
+--- /dev/null
++++ b/tests/cpu-tests/tests/memtest.c
+@@ -0,0 +1,76 @@
++#include "trap.h"
++#include <limits.h>
++
++char buf1[64];
++char buf2[64];
++
++int main() {
++  /* ---- memset ---- */
++  for (int i = 0; i < 64; i++) { buf1[i] = '?'; }
++  check(memset(buf1 + 10, '#', 5) == buf1 + 10);
++  check(buf1[9] == '?');
++  for (int i = 10; i < 15; i++) { check(buf1[i] == '#'); }
++  check(buf1[15] == '?');
++
++  for (int i = 0; i < 64; i++) { buf1[i] = 'x'; }
++  memset(buf1 + 20, 0, 8);
++  for (int i = 20; i < 28; i++) { check(buf1[i] == '\0'); }
++  check(buf1[19] == 'x' && buf1[28] == 'x');
++
++  /* ---- memcpy ---- */
++  for (int i = 0; i < 32; i++) { buf1[i] = 'a' + i; }
++  for (int i = 0; i < 32; i++) { buf2[i] = '?'; }
++  check(memcpy(buf2, buf1, 0) == buf2);
++  for (int i = 0; i < 32; i++) { check(buf2[i] == '?'); }
++  memcpy(buf2, buf1, 32);
++  for (int i = 0; i < 32; i++) { check(buf2[i] == 'a' + i); }
++
++  /* ---- memmove ---- */
++  for (int i = 0; i < 32; i++) { buf1[i] = 'A' + i; }
++  memmove(buf1 + 3, buf1, 10);
++  for (int i = 0; i < 10; i++) { check(buf1[3 + i] == 'A' + i); }
++  check(buf1[13] == 'A' + 13);
++
++  for (int i = 0; i < 32; i++) { buf1[i] = 'A' + i; }
++  memmove(buf1, buf1 + 3, 10);
++  for (int i = 0; i < 10; i++) { check(buf1[i] == 'A' + 3 + i); }
++
++  memmove(buf1, buf1, 8);
++  for (int i = 0; i < 8; i++) { check(buf1[i] == 'A' + 3 + i); }
++
++  check(memmove(buf2, buf1, 32) == buf2);
++  for (int i = 0; i < 32; i++) { check(buf2[i] == buf1[i]); }
++
++  /* ---- memcmp ---- */
++  check(memcmp("abc", "abc", 3) == 0);
++  check(memcmp("abc", "abd", 3) < 0);
++  check(memcmp("abd", "abc", 3) > 0);
++  check(memcmp("ab\0x", "ab\0y", 4) < 0);
++  const char m_ff[1] = {(char)0xff};
++  const char m_01[1] = {(char)0x01};
++  check(memcmp(m_ff, m_01, 1) > 0);
++
++  /* ---- sprintf ---- */
++  check(sprintf(buf2, "%d", 0) == 1 && strcmp(buf2, "0") == 0);
++  check(sprintf(buf2, "%d", -1) == 2 && strcmp(buf2, "-1") == 0);
++  check(sprintf(buf2, "%d", 12345) == 5 && strcmp(buf2, "12345") == 0);
++  check(sprintf(buf2, "%d", INT_MIN) == 11
++        && strcmp(buf2, "-2147483648") == 0);
++  check(sprintf(buf2, "%s", "") == 0 && buf2[0] == '\0');
++  check(sprintf(buf2, "x=%d,y=%s!", 7, "ok") == 9
++        && strcmp(buf2, "x=7,y=ok!") == 0);
++
++  /* ---- strncpy ---- */
++  for (int i = 0; i < 16; i++) { buf1[i] = '?'; }
++  strncpy(buf1, "abc", 6);
++  check(buf1[0]=='a' && buf1[1]=='b' && buf1[2]=='c');
++  check(buf1[3]=='\0' && buf1[4]=='\0' && buf1[5]=='\0');
++  check(buf1[6] == '?');
++
++  for (int i = 0; i < 16; i++) { buf1[i] = '?'; }
++  strncpy(buf1, "abcdef", 3);
++  check(buf1[0]=='a' && buf1[1]=='b' && buf1[2]=='c');
++  check(buf1[3] == '?');
++
++  return 0;
++}

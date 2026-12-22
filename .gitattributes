@@ -2,3 +2,5 @@
 *.bin binary
 *.elf binary
 *.so binary
+# Context lines in mail patches start with a literal space.
+tools/am-kernels-d5.patch -whitespace
