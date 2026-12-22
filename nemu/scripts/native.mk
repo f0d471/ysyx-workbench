@@ -18,8 +18,21 @@ include $(NEMU_HOME)/scripts/build.mk
 
 include $(NEMU_HOME)/tools/difftest.mk
 
+# The course tracer temporarily switches HEAD and ignores checkout errors.
+# Refuse to start on its private branch, or continue after a failed return.
+define trace_nemu
+	$(eval saved_branch := $(WORK_BRANCH))
+	$(eval saved_head := $(WORK_HEAD))
+	@test -n "$(saved_head)" && test "$(saved_branch)" != "$(TRACER_BRANCH)" || \
+	  { echo 'Unsafe HEAD: inspect git status and reflog before tracing' >&2; exit 1; }
+	$(call git_commit,$(1))
+	@test "$$(git symbolic-ref -q --short HEAD)" = "$(saved_branch)" && \
+	  test "$$(git rev-parse HEAD)" = "$(saved_head)" || \
+	  { echo 'Tracer did not restore HEAD: stop and inspect git status and reflog' >&2; exit 1; }
+endef
+
 compile_git:
-	$(call git_commit, "compile NEMU")
+	$(call trace_nemu, "compile NEMU")
 $(BINARY):: compile_git
 
 # Some convenient rules
@@ -34,11 +47,11 @@ NEMU_EXEC := $(BINARY) $(ARGS) $(IMG)
 run-env: $(BINARY) $(DIFF_REF_SO)
 
 run: run-env
-	$(call git_commit, "run NEMU")
+	$(call trace_nemu, "run NEMU")
 	$(NEMU_EXEC)
 
 gdb: run-env
-	$(call git_commit, "gdb NEMU")
+	$(call trace_nemu, "gdb NEMU")
 	gdb -s $(BINARY) --args $(NEMU_EXEC)
 
 clean-tools = $(dir $(shell find ./tools -maxdepth 2 -mindepth 2 -name "Makefile"))
