@@ -196,6 +196,10 @@ static int decode_exec(Decode *s) {
   INSTPAT("0000001 ????? ????? 110 ????? 01100 11", rem,    R, R(rd) = rem32(src1, src2));
   INSTPAT("0000001 ????? ????? 111 ????? 01100 11", remu,   R, R(rd) = (src2 == 0 ? src1 : src1 % src2));
 
+  // Base FENCE: this single-hart interpreter completes each access in order.
+  // Keep FENCE.I and other encodings outside this model.
+  INSTPAT("0000??? ????? 00000 000 00000 00011 11", fence,  N, (void)0);
+
   // 9. Environment / NEMU Termination
   INSTPAT("0000000 00001 00000 000 00000 11100 11", ebreak, N, NEMUTRAP(s->pc, R(10))); // R(10) = a0
 
