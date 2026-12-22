@@ -1,6 +1,7 @@
-CROSS_COMPILE := riscv64-linux-gnu-
+# bare-metal toolchain
+CROSS_COMPILE := riscv64-unknown-elf-
 COMMON_CFLAGS := -fno-pic -march=rv64g -mcmodel=medany -mstrict-align
-CFLAGS        += $(COMMON_CFLAGS) -static
+CFLAGS        += $(COMMON_CFLAGS) -static -ffreestanding
 ASFLAGS       += $(COMMON_CFLAGS) -O0
 LDFLAGS       += -melf64lriscv
 
